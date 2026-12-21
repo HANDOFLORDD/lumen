@@ -1,0 +1,15 @@
+{
+  "name": "Generic USB HID Ambient Strip (Example)",
+  "vendor": "Community",
+  "kind": "strip",
+  "vendor_id": "0x1234",
+  "product_ids": ["0x5678"],
+  "interface": 0,
+  "transport": "output",
+  "report_size": 65,
+  "led_count": 30,
+  "init_packets": [],
+  "color_packet": [
+    "0x00", "0x01", "{R}", "{G}", "{B}", "{SUM:1..5}"
+  ]
+}

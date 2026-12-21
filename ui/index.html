@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LUMEN</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="shell">
+    <!-- Custom Architectural Topbar -->
+    <header class="topbar" id="topbar">
+      <div class="brand" id="drag-brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <circle cx="8" cy="8" r="6.75" stroke="currentColor" stroke-width="1.25"/>
+            <circle cx="8" cy="8" r="2.25" fill="currentColor"/>
+          </svg>
+        </span>
+        <span class="brand-name">LUMEN</span>
+        <span class="brand-rev">1.0</span>
+      </div>
+
+      <nav class="nav-rail" role="tablist" aria-label="Primary">
+        <button class="nav-tab is-active" data-view="scenes" role="tab" aria-selected="true">SCENES</button>
+        <button class="nav-tab" data-view="studio" role="tab" aria-selected="false">STUDIO</button>
+        <button class="nav-tab" data-view="hardware" role="tab" aria-selected="false">HARDWARE</button>
+      </nav>
+
+      <div class="topbar-right">
+        <div class="telemetry-strip" id="telemetry-strip" title="Engine Memory · Render Rate · GPU Temp">
+          <span class="tele-dot" id="tele-dot"></span>
+          <span id="stat-ram">-- MB</span>
+          <span class="tele-sep">/</span>
+          <span id="stat-fps">-- FPS</span>
+          <span class="tele-sep">/</span>
+          <span id="stat-temp">--°C</span>
+        </div>
+
+        <button class="btn-blackout" id="btn-blackout" title="Toggle Total Blackout (0% CPU)">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
+            <path d="M8 1.5V7.5M12.2 3.8A6 6 0 1 1 3.8 3.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+          <span id="blackout-label">OFF</span>
+        </button>
+
+        <div class="win-controls">
+          <button class="win-btn" id="btn-min" title="Minimize" aria-label="Minimize">
+            <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1 5h8" stroke="currentColor" stroke-width="1.2"/></svg>
+          </button>
+          <button class="win-btn" id="btn-max" title="Maximize" aria-label="Maximize">
+            <svg width="10" height="10" viewBox="0 0 10 10"><rect x="1.5" y="1.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.15"/></svg>
+          </button>
+          <button class="win-btn win-close" id="btn-close" title="Close to Tray (~5 MB RAM)" aria-label="Close to Tray">
+            <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="1.2"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content Viewport -->
+    <main class="viewport">
+      <!-- ==================== VIEW 1: SCENES GALLERY ==================== -->
+      <section class="view is-active" id="view-scenes" data-view-panel="scenes">
+        <!-- Active Scene Stage Banner -->
+        <div class="now-playing">
+          <canvas id="stage-ribbon" class="stage-ribbon" width="960" height="110"></canvas>
+          <div class="stage-scrim"></div>
+          <div class="stage-inner">
+            <div class="stage-meta">
+              <div class="stage-eyebrow">
+                <span class="live-indicator" id="stage-live-dot"></span>
+                <span id="stage-eyebrow-text">ACTIVE SCENE</span>
+                <button class="stage-hw-pill" id="stage-hw-pill" title="View connected RGB hardware">SCANNING HARDWARE...</button>
+              </div>
+              <h1 class="stage-title" id="stage-title">Jade Obsidian</h1>
+              <p class="stage-subtitle" id="stage-subtitle">Deep obsidian shadows with luminous emerald &amp; amethyst veins</p>
+            </div>
+
+            <div class="stage-controls">
+              <div class="quick-fader">
+                <div class="qf-head">
+                  <span>INTENSITY</span>
+                  <span class="mono" id="quick-bright-val">88%</span>
+                </div>
+                <input type="range" id="quick-bright" min="0" max="100" value="88" />
+              </div>
+
+              <div class="quick-fader">
+                <div class="qf-head">
+                  <span>TEMPO</span>
+                  <span class="mono" id="quick-speed-val">46%</span>
+                </div>
+                <input type="range" id="quick-speed" min="0" max="100" value="46" />
+              </div>
+
+              <div class="stage-actions">
+                <button class="pill-toggle" id="quick-kb-sync" title="Sync Keyboard with PC">
+                  <span class="pt-dot"></span>
+                  <span id="quick-kb-sync-label">KB SYNCED</span>
+                </button>
+                <button class="btn-solid" id="btn-open-studio">TUNE IN STUDIO</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Category Filter & Search Strip -->
+        <div class="gallery-toolbar">
+          <div class="filter-pills" id="scene-filters">
+            <button class="filter-pill is-active" data-cat="all">ALL</button>
+            <button class="filter-pill" data-cat="curated">CURATED</button>
+            <button class="filter-pill" data-cat="cosmic">COSMIC</button>
+            <button class="filter-pill" data-cat="nature">LIQUID &amp; NATURE</button>
+            <button class="filter-pill" data-cat="cinema">CYBER &amp; CINEMA</button>
+            <button class="filter-pill" data-cat="architectural">ARCHITECTURAL</button>
+            <button class="filter-pill" data-cat="reactive">REACTIVE</button>
+            <button class="filter-pill" data-cat="saved">SAVED</button>
+          </div>
+          <div class="search-wrap">
+            <svg class="search-ico" width="13" height="13" viewBox="0 0 16 16" fill="none">
+              <circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.3"/>
+              <path d="M11 11l3.5 3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+            </svg>
+            <input type="text" id="scene-search" class="search-input" placeholder="Filter scenes..." autocomplete="off" spellcheck="false" />
+          </div>
+        </div>
+
+        <!-- Live Animated Scene Grid -->
+        <div class="scenes-grid" id="scenes-grid"></div>
+      </section>
+
+      <!-- ==================== VIEW 2: LIGHTING STUDIO ==================== -->
+      <section class="view" id="view-studio" data-view-panel="studio">
+        <div class="studio-layout">
+          <!-- Left: Live 2D Spatial Rig Canvas -->
+          <div class="studio-canvas-pane">
+            <div class="pane-header">
+              <div class="pane-title-group">
+                <span class="pane-kicker">2D SPATIAL FIELD</span>
+                <span class="pane-sub" id="canvas-mode-label">PC + KEYBOARD UNIFIED</span>
+              </div>
+              <div class="canvas-toggles">
+                <button class="micro-btn is-active" id="btn-field-bg" title="Toggle Live 2D Light Field Backdrop">FIELD</button>
+                <button class="micro-btn" id="btn-save-scene">+ SAVE SCENE</button>
+              </div>
+            </div>
+
+            <div class="rig-stage">
+              <canvas id="rig-canvas"></canvas>
+              <div class="rig-legend">
+                <span>CLICK ANY DEVICE TO CALIBRATE</span>
+                <span class="mono" id="rig-gamma-readout">GAMMA 2.2 · OKLAB</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Precision Color & Shader Console -->
+          <aside class="studio-console">
+            <!-- Target Selector (PC vs Keyboard Split) -->
+            <div class="console-block">
+              <div class="block-head">
+                <span class="block-label">OUTPUT TARGET</span>
+                <label class="inline-switch" title="Sync Keyboard with PC or run independent scene">
+                  <input type="checkbox" id="studio-kb-sync" checked />
+                  <span class="switch-track"></span>
+                  <span class="switch-text">SYNC KEYBOARD</span>
+                </label>
+              </div>
+              <div class="segmented" id="target-segment">
+                <button class="seg-btn is-active" data-target="pc">PC CHASSIS</button>
+                <button class="seg-btn" data-target="keyboard" id="seg-kb-label">KEYBOARD</button>
+              </div>
+            </div>
+
+            <!-- 2D Shader Algorithm -->
+            <div class="console-block">
+              <div class="block-head">
+                <span class="block-label">2D SHADER ENGINE</span>
+                <span class="mono muted" id="active-shader-tag">JADE FLOW</span>
+              </div>
+              <div class="shader-grid" id="shader-grid"></div>
+            </div>
+
+            <!-- Color Grading Palette -->
+            <div class="console-block">
+              <div class="block-head">
+                <span class="block-label">COLOR GRADING PALETTE</span>
+                <button class="micro-btn" id="btn-add-stop">+ STOP</button>
+              </div>
+              <div class="palette-ramp" id="palette-ramp"></div>
+              <div class="palette-stops" id="palette-stops"></div>
+              <div class="harmony-bar" id="harmony-bar"></div>
+            </div>
+
+            <!-- Optical Parameters -->
+            <div class="console-block">
+              <div class="block-head">
+                <span class="block-label">OPTICAL PARAMETERS</span>
+                <span class="mono muted" id="dir-readout">FORWARD</span>
+              </div>
+
+              <div class="param-row">
+                <div class="param-head"><span>Brightness</span><span class="mono" id="val-brightness">88%</span></div>
+                <input type="range" id="ctrl-brightness" min="0" max="100" value="88" />
+              </div>
+
+              <div class="param-row">
+                <div class="param-head"><span>Tempo / Speed</span><span class="mono" id="val-speed">46%</span></div>
+                <input type="range" id="ctrl-speed" min="0" max="100" value="46" />
+              </div>
+
+              <div class="param-row">
+                <div class="param-head"><span>Spatial Scale</span><span class="mono" id="val-scale">55%</span></div>
+                <input type="range" id="ctrl-scale" min="10" max="100" value="55" />
+              </div>
+
+              <div class="param-row">
+                <div class="param-head"><span>Shadow Contrast</span><span class="mono" id="val-contrast">68%</span></div>
+                <input type="range" id="ctrl-contrast" min="0" max="100" value="68" />
+              </div>
+
+              <div class="param-row" id="row-reactivity">
+                <div class="param-head"><span>Audio / Sensor Gain</span><span class="mono" id="val-reactivity">60%</span></div>
+                <input type="range" id="ctrl-reactivity" min="0" max="100" value="60" />
+              </div>
+
+              <div class="dir-strip" id="dir-strip">
+                <button class="dir-btn is-active" data-dir="forward">FWD</button>
+                <button class="dir-btn" data-dir="reverse">REV</button>
+                <button class="dir-btn" data-dir="diagonal">DIAG</button>
+                <button class="dir-btn" data-dir="radial_out">OUT</button>
+                <button class="dir-btn" data-dir="radial_in">IN</button>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 3: HARDWARE RACK ==================== -->
+      <section class="view" id="view-hardware" data-view-panel="hardware">
+        <div class="hw-header">
+          <div>
+            <div class="pane-kicker">DIRECT HARDWARE BUS</div>
+            <h2 class="hw-title">Connected Devices &amp; Calibration</h2>
+          </div>
+          <div class="hw-actions">
+            <label class="inline-switch" title="Launch Lumen silently in system tray at Windows logon">
+              <input type="checkbox" id="hw-startup" />
+              <span class="switch-track"></span>
+              <span class="switch-text">START AT LOGON</span>
+            </label>
+            <button class="btn-outline" id="btn-export-report" title="Copy a privacy-scrubbed USB VID:PID report for GitHub device requests">EXPORT REPORT</button>
+            <button class="btn-outline" id="btn-rescan">RESCAN BUS</button>
+          </div>
+        </div>
+
+        <!-- Global Optical Calibration & Universal Engine Strip -->
+        <div class="hw-calibration-bar">
+          <div class="cal-item">
+            <div class="cal-text">
+              <span class="cal-title">LED Gamma Calibration</span>
+              <span class="cal-desc">Compensates linear ARGB PWM duty cycle so midtones &amp; shadows render rich instead of washed out.</span>
+            </div>
+            <div class="cal-slider-wrap">
+              <input type="range" id="ctrl-gamma" min="10" max="30" value="22" />
+              <span class="mono cal-val" id="val-gamma">2.2</span>
+            </div>
+          </div>
+
+          <div class="hw-engine-strip">
+            <div class="hw-engine-meta">
+              <span class="hw-meta-pill" id="hw-pawnio-status">SMBus: Checking...</span>
+              <span class="hw-meta-pill" id="hw-plugins-status">Plugins: 0</span>
+              <span class="hw-meta-pill" id="hw-openrgb-status">OpenRGB Bridge: Off</span>
+            </div>
+            <div class="hw-engine-toggles">
+              <label class="inline-switch" title="Show unconnected default chassis slots">
+                <input type="checkbox" id="hw-show-offline" />
+                <span class="switch-track"></span>
+                <span class="switch-text">SHOW OFFLINE</span>
+              </label>
+              <label class="inline-switch" title="Connect to a local OpenRGB SDK server (127.0.0.1:6742) for 300+ additional devices">
+                <input type="checkbox" id="hw-openrgb" />
+                <span class="switch-track"></span>
+                <span class="switch-text">OPENRGB BRIDGE</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Device Rack Grid -->
+        <div class="hw-grid" id="hw-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Save Scene Modal -->
+  <div class="modal-backdrop" id="save-modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-head">
+        <h3 id="modal-title">Save Custom Scene</h3>
+        <button class="win-btn" id="modal-close" aria-label="Close">
+          <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="1.2"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <label class="field-label" for="save-name">SCENE NAME</label>
+        <input type="text" id="save-name" class="text-input" placeholder="e.g. Midnight Emerald" maxlength="36" autocomplete="off" />
+        <label class="field-label" for="save-subtitle">NOTES (OPTIONAL)</label>
+        <input type="text" id="save-subtitle" class="text-input" placeholder="e.g. Low brightness study mood" maxlength="72" autocomplete="off" />
+        <p class="modal-hint">Captures your current PC shader, palette, contrast, and keyboard sync configuration permanently.</p>
+      </div>
+      <div class="modal-foot">
+        <button class="btn-outline" id="modal-cancel">CANCEL</button>
+        <button class="btn-solid" id="modal-confirm">SAVE SCENE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Subtle Status Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

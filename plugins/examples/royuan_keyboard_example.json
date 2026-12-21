@@ -1,0 +1,19 @@
+{
+  "name": "Generic Royuan / Attack Shark HID Keyboard (Example)",
+  "vendor": "Royuan",
+  "kind": "keyboard",
+  "vendor_id": "0x3151",
+  "product_ids": ["0x502A", "0x502B"],
+  "interface": 2,
+  "usage_page": "0xFFFF",
+  "usage": "0x0002",
+  "transport": "output",
+  "report_size": 65,
+  "led_count": 85,
+  "init_packets": [
+    ["0x00", "0x07", "0x15", "0x04", "0x04", "0x07", "0x00", "0x00", "0x00", "{INV_SUM:1..9}"]
+  ],
+  "color_packet": [
+    "0x00", "0x0E", "{R}", "{G}", "{B}", "0x00", "0x00", "0x00", "{INV_SUM:1..8}"
+  ]
+}
