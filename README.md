@@ -143,6 +143,5 @@ Pull requests, new scenes, and device plugins are very welcome!
 
 Lumen is licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — see [`LICENSE`](LICENSE).
 
-- Free forever for personal and commercial use.
-- Free to inspect, fork, modify, and submit pull requests.
-- Any modified or redistributed version must remain open source under GPL-3.0.
+- Free to download, inspect, fork, modify, and contribute pull requests.
+- Strong copyleft: nobody can take Lumen closed-source or lock forks behind a paywall — any modified or redistributed version **must** remain free and open source under GPL-3.0.
