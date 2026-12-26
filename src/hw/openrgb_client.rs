@@ -1,8 +1,8 @@
 //! Optional pure-Rust OpenRGB SDK TCP client (`127.0.0.1:6742`).
 //!
-//! Disabled by default so Lumen opens zero network sockets unless the user
+//! Disabled by default so LumenRGB opens zero network sockets unless the user
 //! explicitly enables the OpenRGB SDK Bridge in the Hardware view. When enabled,
-//! streams Lumen's 60 FPS Oklab shaders to any controller exposed by a local
+//! streams LumenRGB's 60 FPS Oklab shaders to any controller exposed by a local
 //! OpenRGB SDK server (GPUs, legacy boards, niche RAM/peripherals).
 
 use std::io::{Read, Write};
@@ -85,7 +85,7 @@ impl OpenRgbBridge {
         };
 
         // Identify client.
-        let _ = send_packet(&mut stream, 0, PKT_SET_CLIENT_NAME, b"Lumen\0");
+        let _ = send_packet(&mut stream, 0, PKT_SET_CLIENT_NAME, b"LumenRGB\0");
 
         // Query controller count.
         if send_packet(&mut stream, 0, PKT_REQUEST_CONTROLLER_COUNT, &[]).is_err() {

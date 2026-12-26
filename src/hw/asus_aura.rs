@@ -6,10 +6,11 @@
 use hidapi::{DeviceInfo, HidApi, HidDevice};
 
 pub const VENDOR_ID: u16 = 0x0B05;
-/// Known ASUS Aura USB HID motherboard & controller Product IDs.
+/// Known ASUS Aura USB HID motherboard, ARGB Gen2 hub, and controller Product IDs
+/// (AM4, AM5, X870/B850, LGA1200, LGA1700, LGA1851/Z890, ROG Aura Terminal, Strix LC III).
 pub const PRODUCT_IDS: &[u16] = &[
-    0x19AF, 0x18F3, 0x1939, 0x1A52, 0x1A53, 0x1AA6, 0x1B11, 0x1B4C, 0x1867, 0x1872, 0x18A3,
-    0x18A5, 0x19B6,
+    0x19AF, 0x18F3, 0x1939, 0x1A52, 0x1A53, 0x1AA6, 0x1B11, 0x1B4C, 0x1BED, 0x1867, 0x1872,
+    0x1889, 0x18A3, 0x18A5, 0x19B6, 0x1B29,
 ];
 
 const REPORT_ID: u8 = 0xEC;
@@ -448,7 +449,7 @@ impl AsusAura {
         let mut all_ok = true;
         let mut errors: Vec<String> = Vec::new();
 
-        let fixed_total = (self.main_leds + self.header_leds).max(1).min(CHANNEL_LED_LIMIT);
+        let fixed_total = (self.main_leds + self.header_leds).clamp(1, CHANNEL_LED_LIMIT);
         let mut fixed: Vec<[u8; 3]> = mobo.iter().take(fixed_total).copied().collect();
         while fixed.len() < fixed_total {
             fixed.push([0, 0, 0]);

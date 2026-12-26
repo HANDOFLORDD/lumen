@@ -1,4 +1,4 @@
-//! Declarative JSON community device plugin loader (`%APPDATA%\Lumen\plugins\*.json`).
+//! Declarative JSON community device plugin loader (`%APPDATA%\LumenRGB\plugins\*.json`).
 //!
 //! Lets contributors add support for any USB HID RGB keyboard, mouse, strip, or
 //! controller using a small declarative JSON file — no Rust compiler needed.
@@ -248,26 +248,41 @@ fn avg_rgb(colors: &[[u8; 3]]) -> [u8; 3] {
     [(r / n) as u8, (g / n) as u8, (b / n) as u8]
 }
 
-/// Load `%APPDATA%\Lumen\plugins\*.json` and bind matching unclaimed USB HID devices.
+/// Load `%APPDATA%\LumenRGB\plugins\*.json` (plus legacy `%APPDATA%\Lumen\plugins\*.json`)
+/// and bind matching unclaimed USB HID devices.
 pub fn discover(api: &HidApi, claimed_vid_pid: &mut HashSet<(u16, u16)>) -> (Vec<PluginDevice>, usize) {
     let dir = plugins_dir();
     let _ = std::fs::create_dir_all(&dir);
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        return (Vec::new(), 0);
-    };
+    let mut dirs = vec![dir];
+    if let Some(legacy) = crate::state::legacy_config_dir() {
+        let legacy_plugins = legacy.join("plugins");
+        if legacy_plugins.is_dir() {
+            dirs.push(legacy_plugins);
+        }
+    }
 
     let mut manifests = Vec::new();
-    for entry in entries.flatten() {
-        if manifests.len() >= MAX_PLUGINS {
-            break;
-        }
-        let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()).map(|s| s.eq_ignore_ascii_case("json")) != Some(true) {
+    for scan_dir in dirs {
+        let Ok(entries) = std::fs::read_dir(&scan_dir) else {
             continue;
-        }
-        if let Ok(text) = std::fs::read_to_string(&path) {
-            if let Ok(manifest) = serde_json::from_str::<PluginManifest>(&text) {
-                manifests.push(manifest);
+        };
+        for entry in entries.flatten() {
+            if manifests.len() >= MAX_PLUGINS {
+                break;
+            }
+            let path = entry.path();
+            if path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|s| s.eq_ignore_ascii_case("json"))
+                != Some(true)
+            {
+                continue;
+            }
+            if let Ok(text) = std::fs::read_to_string(&path) {
+                if let Ok(manifest) = serde_json::from_str::<PluginManifest>(&text) {
+                    manifests.push(manifest);
+                }
             }
         }
     }

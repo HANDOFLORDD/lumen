@@ -40,11 +40,20 @@ use windows::Win32::System::Threading::{
     CreateEventW, CreateMutexW, OpenEventW, SetEvent, WaitForSingleObject, EVENT_MODIFY_STATE,
     INFINITE,
 };
-use wry::{WebContext, WebView, WebViewBuilder};
+use wry::{WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows};
 
-const APP_TITLE: &str = "Lumen — OLED RGB Studio";
+const APP_TITLE: &str = "LumenRGB — Pure-Rust RGB Studio";
 const WINDOW_W: f64 = 1180.0;
 const WINDOW_H: f64 = 760.0;
+
+type PanelFrameKey = (
+    Vec<[u8; 3]>,
+    Vec<[u8; 3]>,
+    Vec<[u8; 3]>,
+    Vec<[u8; 3]>,
+    Vec<[u8; 3]>,
+);
+type RamFrameKey = (Vec<[u8; 3]>, Vec<[u8; 3]>);
 
 // ---------------------------------------------------------------------------
 // User events routed into the tao event loop
@@ -191,6 +200,8 @@ fn hardware_main(shared: Arc<Shared>, queue: Arc<HwQueue>) {
         sync_hw_zones(&shared, h);
     }
     let mut last_ram = Instant::now() - Duration::from_secs(1);
+    let mut last_panel_key: Option<PanelFrameKey> = None;
+    let mut last_ram_key: Option<RamFrameKey> = None;
 
     loop {
         let (reopen, export_diag, job) = {
@@ -223,6 +234,8 @@ fn hardware_main(shared: Arc<Shared>, queue: Arc<HwQueue>) {
             sync_hw_zones(&shared, &opened);
             hw = Some(opened);
             last_ram = Instant::now() - Duration::from_secs(1);
+            last_panel_key = None;
+            last_ram_key = None;
         }
 
         if export_diag {
@@ -233,14 +246,28 @@ fn hardware_main(shared: Arc<Shared>, queue: Arc<HwQueue>) {
 
         if let Some((frame, send_ram_now)) = job {
             if let Some(h) = hw.as_mut() {
-                let disabled: HashSet<String> = {
-                    let st = shared.state.lock().unwrap_or_else(|e| e.into_inner());
-                    st.disabled_extra_ids.iter().cloned().collect()
-                };
-                let _ = h.send_panel_frame(&frame, &disabled);
-                if send_ram_now || last_ram.elapsed() >= Duration::from_millis(40) {
+                let panel_key = (
+                    frame.mobo.clone(),
+                    frame.argb1.clone(),
+                    frame.argb2.clone(),
+                    frame.argb3.clone(),
+                    frame.keyboard.clone(),
+                );
+                if send_ram_now || last_panel_key.as_ref() != Some(&panel_key) {
+                    let disabled: HashSet<String> = {
+                        let st = shared.state.lock().unwrap_or_else(|e| e.into_inner());
+                        st.disabled_extra_ids.iter().cloned().collect()
+                    };
+                    let _ = h.send_panel_frame(&frame, &disabled);
+                    last_panel_key = Some(panel_key);
+                }
+                let ram_key = (frame.ram1.clone(), frame.ram2.clone());
+                if (send_ram_now || last_ram.elapsed() >= Duration::from_millis(40))
+                    && (send_ram_now || last_ram_key.as_ref() != Some(&ram_key))
+                {
                     let _ = h.send_ram_frame(&frame);
                     last_ram = Instant::now();
+                    last_ram_key = Some(ram_key);
                 }
             }
         }
@@ -259,7 +286,7 @@ fn engine_main(shared: Arc<Shared>, done_tx: Sender<()>) {
         let q = queue.clone();
         let s = shared.clone();
         std::thread::Builder::new()
-            .name("lumen-hw".into())
+            .name("lumenrgb-hw".into())
             .spawn(move || hardware_main(s, q))
             .ok()
     };
@@ -535,10 +562,8 @@ fn telemetry_main(shared: Arc<Shared>) {
 
 fn persistence_main(shared: Arc<Shared>) {
     loop {
-        if shared.has_pending_save() {
-            if !shared.save_now() {
-                std::thread::sleep(Duration::from_millis(400));
-            }
+        if shared.has_pending_save() && !shared.save_now() {
+            std::thread::sleep(Duration::from_millis(400));
         }
         if shared.quit.load(Ordering::SeqCst) {
             if shared.has_pending_save() {
@@ -562,9 +587,54 @@ fn persistence_main(shared: Arc<Shared>) {
 // --test-hw probe
 // ---------------------------------------------------------------------------
 
+fn run_list_supported() {
+    let counts = hw::catalog::brand_counts();
+    let total = hw::catalog::HARDWARE_CATALOG.len();
+    println!(
+        "LumenRGB v{} — Supported Hardware Catalog",
+        env!("CARGO_PKG_VERSION")
+    );
+    println!("================================================");
+    println!("Verified native USB HID models: {total} across {} brands:", counts.len());
+    for (brand, count) in counts {
+        println!("  - {:<24} {:>4} models", brand, count);
+    }
+    println!("\nUniversal & Dynamic Hardware Layers:");
+    println!("  - Windows Dynamic Lighting / USB HID LampArray (Usage Page 0x0059)");
+    println!("  - Logitech G HID++ 2.0 universal wired & Lightspeed wireless probe (0x046D)");
+    println!("  - QMK OpenRGB Firmware keyboards (Usage Page 0xFF60 / Usage 0x0061)");
+    println!("  - DDR4/DDR5 SMBus RAM via PawnIO: ENE Aura, Corsair DRAM, Kingston Fury, Crucial Ballistix");
+    println!("  - Declarative JSON Plugins (%APPDATA%\\LumenRGB\\plugins\\*.json)");
+    println!("  - Optional OpenRGB SDK v3 Bridge (127.0.0.1:6742, disabled by default)");
+}
+
+fn run_help() {
+    println!(
+        "LumenRGB v{} — Ultra-lightweight pure-Rust SignalRGB alternative for Windows",
+        env!("CARGO_PKG_VERSION")
+    );
+    println!();
+    println!("USAGE:");
+    println!("  lumenrgb [OPTIONS]");
+    println!();
+    println!("OPTIONS:");
+    println!("  --tray            Launch minimized directly in the system tray (~2-5 MB RAM)");
+    println!("  --test-hw         Run a read-only hardware probe and print detected RGB devices");
+    println!("  --list-supported  Print the built-in verified hardware catalog summary");
+    println!("  -V, --version     Print version information");
+    println!("  -h, --help        Print this help message");
+}
+
 fn run_test_hw() {
-    println!("Lumen Universal Hardware Probe (v{})", env!("CARGO_PKG_VERSION"));
+    println!(
+        "LumenRGB Universal Hardware Probe (v{})",
+        env!("CARGO_PKG_VERSION")
+    );
     println!("==========================================");
+    println!(
+        "Built-in native catalog: {} verified USB HID models + 4 SMBus RAM families + HID LampArray + QMK",
+        hw::catalog::HARDWARE_CATALOG.len()
+    );
 
     let hw = HardwareManager::open(false);
 
@@ -665,7 +735,7 @@ fn build_tray(proxy: EventLoopProxy<UserEvent>) -> (Option<TrayIcon>, Option<Men
     };
 
     let menu = Menu::new();
-    let open = MenuItem::with_id("open", "Open Lumen Studio", true, None);
+    let open = MenuItem::with_id("open", "Open LumenRGB Studio", true, None);
     let lights_out = MenuItem::with_id("toggle_lights_out", "Lights Out", true, None);
     let sync_kb = MenuItem::with_id("toggle_sync", "Sync Keyboard with PC", true, None);
     let _ = menu.append(&open);
@@ -682,11 +752,11 @@ fn build_tray(proxy: EventLoopProxy<UserEvent>) -> (Option<TrayIcon>, Option<Men
         let _ = menu.append(&item);
     }
     let _ = menu.append(&PredefinedMenuItem::separator());
-    let quit = MenuItem::with_id("quit", "Quit Lumen", true, None);
+    let quit = MenuItem::with_id("quit", "Quit LumenRGB", true, None);
     let _ = menu.append(&quit);
 
     let tray = TrayIconBuilder::new()
-        .with_tooltip("Lumen — OLED RGB Studio")
+        .with_tooltip("LumenRGB — Pure-Rust RGB Studio")
         .with_icon(icon)
         .with_menu(Box::new(menu.clone()))
         .with_menu_on_left_click(false)
@@ -758,7 +828,7 @@ impl App {
 
     fn open_window(&mut self, elwt: &EventLoopWindowTarget<UserEvent>) {
         if let Some(win) = self.window.as_ref() {
-            let _ = win.set_minimized(false);
+            win.set_minimized(false);
             win.set_visible(true);
             win.set_focus();
             if let Some(wv) = self.webview.as_ref() {
@@ -800,11 +870,12 @@ impl App {
         let wv_dir = std::env::var_os("LOCALAPPDATA")
             .map(std::path::PathBuf::from)
             .unwrap_or_else(std::env::temp_dir)
-            .join("Lumen")
+            .join("LumenRGB")
             .join("WebView2");
         let _ = std::fs::create_dir_all(&wv_dir);
         let mut web_context = WebContext::new(Some(wv_dir));
         let builder = WebViewBuilder::new_with_web_context(&mut web_context)
+            .with_additional_browser_args("--host-resolver-rules=\"MAP * ~NOTFOUND , EXCLUDE localhost\" --proxy-server=\"direct://\" --disable-extensions --disable-sync --disable-background-networking --disable-component-update --disable-domain-reliability --disable-client-side-phishing-detection --no-pings --metrics-recording-only --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,msEdgeAccountConsistency,msEdgeSignin,msEdgeTokenBinding,OptimizationHints,MediaRouter --renderer-process-limit=1")
             .with_html(html)
             .with_background_color((0, 0, 0, 255))
             .with_devtools(cfg!(debug_assertions))
@@ -954,7 +1025,7 @@ impl App {
                     }
                     "maximize" => {
                         if let Some(w) = self.window.as_ref() {
-                            let _ = w.set_maximized(!w.is_maximized());
+                            w.set_maximized(!w.is_maximized());
                         }
                     }
                     "close_to_tray" => self.close_window(),
@@ -1275,22 +1346,34 @@ impl App {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    let show_version = args.iter().any(|a| a == "--version" || a == "-V");
+    let show_help = args.iter().any(|a| a == "--help" || a == "-h");
+    let list_supported = args.iter().any(|a| a == "--list-supported");
     let test_hw = args.iter().any(|a| a == "--test-hw");
     let start_in_tray = args.iter().any(|a| a == "--tray");
 
-    if test_hw {
+    if show_version || show_help || list_supported || test_hw {
         unsafe {
             let _ = AttachConsole(ATTACH_PARENT_PROCESS);
         }
-        run_test_hw();
+        if show_version {
+            println!("lumenrgb {}", env!("CARGO_PKG_VERSION"));
+        } else if show_help {
+            run_help();
+        } else if list_supported {
+            run_list_supported();
+        } else {
+            run_test_hw();
+        }
         return;
     }
 
     // U8: create the show event BEFORE the single-instance mutex so a second
     // launch never races ahead of the event's creation.
-    let show_event_name = w!("Local\\LumenStudioShowEvent");
+    let show_event_name = w!("Local\\LumenRGBShowEvent");
     let show_event = unsafe { CreateEventW(None, false, false, show_event_name) };
-    let instance_mutex = unsafe { CreateMutexW(None, false, w!("Local\\LumenStudioSingleInstance")) };
+    let instance_mutex =
+        unsafe { CreateMutexW(None, false, w!("Local\\LumenRGBSingleInstance")) };
     if instance_mutex.is_ok() && unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
         let mut signaled = false;
         for _ in 0..50 {
@@ -1324,21 +1407,21 @@ fn main() {
     {
         let s = shared.clone();
         let _ = std::thread::Builder::new()
-            .name("lumen-engine".into())
+            .name("lumenrgb-engine".into())
             .spawn(move || engine_main(s, engine_done_tx));
     }
     // Telemetry thread (300 ms RAM, 2 s NVML GPU temp with retry).
     {
         let s = shared.clone();
         let _ = std::thread::Builder::new()
-            .name("lumen-telemetry".into())
+            .name("lumenrgb-telemetry".into())
             .spawn(move || telemetry_main(s));
     }
     // Revision-checked atomic persistence thread.
     {
         let s = shared.clone();
         let _ = std::thread::Builder::new()
-            .name("lumen-persist".into())
+            .name("lumenrgb-persist".into())
             .spawn(move || persistence_main(s));
     }
 
@@ -1351,7 +1434,7 @@ fn main() {
         let proxy_show = proxy.clone();
         let s = shared.clone();
         let _ = std::thread::Builder::new()
-            .name("lumen-instance".into())
+            .name("lumenrgb-instance".into())
             .spawn(move || {
                 let handle = HANDLE(ev_addr as *mut c_void);
                 loop {
@@ -1380,13 +1463,13 @@ fn main() {
                     app.open_window(elwt);
                 }
             }
-            Event::WindowEvent { event, .. } => match event {
-                WindowEvent::CloseRequested => {
-                    // Destroy-on-close: drop WebView + Window completely.
-                    app.close_window();
-                }
-                _ => {}
-            },
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => {
+                // Destroy-on-close: drop WebView + Window completely.
+                app.close_window();
+            }
             Event::UserEvent(UserEvent::Show) => {
                 app.open_window(elwt);
             }

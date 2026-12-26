@@ -2,7 +2,7 @@
 //!
 //! Strictly excludes serial numbers, Windows usernames, computer names, file
 //! paths, and network addresses. Outputs only USB VID:PID, HID interface/usage
-//! metadata, generic manufacturer/product descriptors, and Lumen driver status.
+//! metadata, generic manufacturer/product descriptors, and LumenRGB driver status.
 
 use hidapi::HidApi;
 use std::collections::BTreeSet;
@@ -32,12 +32,12 @@ fn sanitize_descriptor(s: Option<&str>) -> String {
 /// Build a privacy-safe Markdown hardware report ready to paste into a GitHub issue.
 pub fn build_hardware_report(detected_summary: &[String], pawnio_status: &str) -> String {
     let mut out = String::new();
-    out.push_str("# Lumen Hardware Support Report\n\n");
+    out.push_str("# LumenRGB Hardware Support Report\n\n");
     out.push_str("_Privacy note: serial numbers, paths, usernames, and hostnames are excluded._\n\n");
-    out.push_str(&format!("- **Lumen Version:** `{}`\n", env!("CARGO_PKG_VERSION")));
+    out.push_str(&format!("- **LumenRGB Version:** `{}`\n", env!("CARGO_PKG_VERSION")));
     out.push_str(&format!("- **SMBus / PawnIO:** {}\n\n", pawnio_status));
 
-    out.push_str("## Currently Detected by Lumen\n");
+    out.push_str("## Currently Detected by LumenRGB\n");
     if detected_summary.is_empty() {
         out.push_str("- _(none detected)_\n");
     } else {
@@ -85,7 +85,7 @@ pub fn build_hardware_report(detected_summary: &[String], pawnio_status: &str) -
     out
 }
 
-/// Write the privacy-safe report to `%APPDATA%\Lumen\hardware-report.md` and copy to clipboard.
+/// Write the privacy-safe report to `%APPDATA%\LumenRGB\hardware-report.md` and copy to clipboard.
 pub fn export_hardware_report(detected_summary: &[String], pawnio_status: &str) -> (PathBuf, bool) {
     let report = build_hardware_report(detected_summary, pawnio_status);
     let dir = config_dir();

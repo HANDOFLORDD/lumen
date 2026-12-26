@@ -8,6 +8,7 @@ use libloading::Library;
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::mem::size_of;
+use std::path::PathBuf;
 use std::ptr;
 use std::time::{Duration, Instant};
 
@@ -42,8 +43,10 @@ pub fn init_com() {
 /// Current process working set in MB.
 pub fn process_working_set_mb() -> f64 {
     unsafe {
-        let mut pmc = PROCESS_MEMORY_COUNTERS::default();
-        pmc.cb = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+        let mut pmc = PROCESS_MEMORY_COUNTERS {
+            cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
+            ..Default::default()
+        };
         if GetProcessMemoryInfo(GetCurrentProcess(), &mut pmc, pmc.cb).is_ok() {
             pmc.WorkingSetSize as f64 / (1024.0 * 1024.0)
         } else {
@@ -106,9 +109,38 @@ pub struct NvmlGpu {
 
 impl NvmlGpu {
     fn try_init() -> Result<NvmlState, String> {
-        let lib = unsafe { Library::new("nvml.dll") }
-            .or_else(|_| unsafe { Library::new(r"C:\Windows\System32\nvml.dll") })
-            .map_err(|e| format!("nvml.dll load failed: {e}"))?;
+        // Load nvml.dll strictly from trusted Windows system / NVIDIA driver paths.
+        let mut candidates = Vec::new();
+        if let Some(sr) = std::env::var_os("SystemRoot") {
+            candidates.push(PathBuf::from(sr).join("System32").join("nvml.dll"));
+        } else {
+            candidates.push(PathBuf::from(r"C:\Windows\System32\nvml.dll"));
+        }
+        if let Some(pf) = std::env::var_os("ProgramFiles") {
+            candidates.push(
+                PathBuf::from(pf)
+                    .join("NVIDIA Corporation")
+                    .join("NVSMI")
+                    .join("nvml.dll"),
+            );
+        }
+        let mut loaded: Option<Library> = None;
+        let mut last_err = String::from("nvml.dll not found");
+        for path in candidates {
+            if !path.is_file() {
+                continue;
+            }
+            match unsafe { Library::new(&path) } {
+                Ok(lib) => {
+                    loaded = Some(lib);
+                    break;
+                }
+                Err(e) => {
+                    last_err = format!("{e}");
+                }
+            }
+        }
+        let lib = loaded.ok_or_else(|| format!("nvml.dll load failed: {last_err}"))?;
         let (init, get_handle, get_temp, shutdown) = {
             let syms = unsafe {
                 (
@@ -399,7 +431,7 @@ impl AudioSensor {
                             count += samples;
                         } else if self.bits == 24 {
                             let s = std::slice::from_raw_parts(data, samples * 3);
-                            for ch in s.chunks_exact(3) {
+                            for ch in s.as_chunks::<3>().0 {
                                 let raw = (ch[0] as i32)
                                     | ((ch[1] as i32) << 8)
                                     | ((ch[2] as i8 as i32) << 16);
@@ -466,6 +498,7 @@ impl AudioSensor {
 
     /// Backwards-compatible wrapper; `_reactivity` is ignored here because
     /// reactivity is applied once in the effects renderer.
+    #[allow(dead_code)]
     pub fn poll(&mut self, _reactivity: f32) -> f32 {
         self.poll_status().level
     }
@@ -524,19 +557,21 @@ impl AmbientSensor {
                 let _ = ReleaseDC(None, screen_dc);
                 return None;
             }
-            let mut bmi = BITMAPINFO::default();
-            bmi.bmiHeader = BITMAPINFOHEADER {
-                biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: AMB_W,
-                biHeight: -AMB_H, // top-down
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB.0,
-                biSizeImage: 0,
-                biXPelsPerMeter: 0,
-                biYPelsPerMeter: 0,
-                biClrUsed: 0,
-                biClrImportant: 0,
+            let bmi = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: AMB_W,
+                    biHeight: -AMB_H, // top-down
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    biCompression: BI_RGB.0,
+                    biSizeImage: 0,
+                    biXPelsPerMeter: 0,
+                    biYPelsPerMeter: 0,
+                    biClrUsed: 0,
+                    biClrImportant: 0,
+                },
+                ..Default::default()
             };
             let mut bits_ptr: *mut c_void = ptr::null_mut();
             let bitmap = match CreateDIBSection(
@@ -612,7 +647,7 @@ impl AmbientSensor {
             let mut sg = 0.0f32;
             let mut sb = 0.0f32;
             let mut new_grid = [[0.0f32; 3]; AMB_CELLS];
-            for (i, px) in slice.chunks_exact(4).enumerate().take(AMB_CELLS) {
+            for (i, px) in slice.as_chunks::<4>().0.iter().enumerate().take(AMB_CELLS) {
                 let b = px[0] as f32;
                 let g = px[1] as f32;
                 let r = px[2] as f32;

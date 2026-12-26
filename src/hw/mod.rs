@@ -1,18 +1,21 @@
-//! Universal multi-layer RGB hardware manager.
+//! Universal multi-layer RGB hardware manager for LumenRGB.
 //!
 //! Discovery layers (zero double-open conflicts via shared VID:PID claim set):
 //! 1. Dedicated high-speed native drivers:
 //!    - ASUS Aura USB HID motherboards & ARGB Gen2 hubs (`asus_aura`)
-//!    - ENE Aura DDR4/DDR5 SMBus RAM across AMD & Intel via PawnIO (`ene_ram`)
-//!    - Royuan / Attack Shark / Ajazz USB HID keyboards (`keyboard_r85he`)
+//!    - Universal DDR4/DDR5 SMBus RAM via PawnIO (`ene_ram`: ENE Aura, Corsair
+//!      Vengeance/Dominator, Kingston Fury, Crucial Ballistix)
+//!    - Royuan / Attack Shark / Ajazz / Aula USB HID keyboards (`keyboard_r85he`)
 //! 2. Universal standard: USB HID LampArray / Windows Dynamic Lighting (`lamp_array`)
-//! 3. Major brand native USB HID controllers (`universal_hid`):
-//!    MSI, Gigabyte/AORUS, ASRock, Corsair, Lian Li, NZXT, Razer, Logitech G,
-//!    SteelSeries, Cooler Master, Wooting, and QMK OpenRGB keyboards.
+//! 3. Major brand native USB HID controllers (`universal_hid` + `catalog` — 700+
+//!    verified models across 21 brands: MSI, Gigabyte/AORUS, ASRock, Corsair,
+//!    Lian Li, NZXT, Razer, Logitech G, SteelSeries, Thermaltake, Cooler Master,
+//!    AMD Wraith Prism, Nollie, HyperX, Wooting, SRGBmods, Zalman, EKWB, Skydimo, QMK)
 //! 4. Community declarative JSON device plugins (`plugins`)
-//! 5. Optional local OpenRGB SDK TCP bridge (`openrgb_client`)
+//! 5. Optional local OpenRGB SDK v3 TCP bridge (`openrgb_client`)
 
 pub mod asus_aura;
+pub mod catalog;
 pub mod diagnostics;
 pub mod ene_ram;
 pub mod keyboard_r85he;
@@ -253,7 +256,7 @@ impl HardwareManager {
                 enabled: !disabled.contains(id.as_str()),
                 id,
                 name: format!("RGB Memory Slot {} (0x{:02X})", idx + 1, stick.addr7),
-                vendor: "ENE SMBus".into(),
+                vendor: "PawnIO SMBus".into(),
                 kind: "ram".into(),
                 is_keyboard: false,
                 led_count: stick.leds,

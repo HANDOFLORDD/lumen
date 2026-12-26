@@ -66,7 +66,7 @@ impl LampArrayDevice {
         if !self.connected || colors.is_empty() {
             return false;
         }
-        let n = (self.led_count as usize).min(MAX_LAMP_COUNT).max(1);
+        let n = (self.led_count as usize).clamp(1, MAX_LAMP_COUNT);
 
         // Fast path: if all LEDs share the same RGB (or single-LED device), use LampRangeUpdate.
         let first = colors[0];
@@ -141,7 +141,7 @@ impl LampArrayDevice {
 
     pub fn send_blackout(&mut self) {
         if self.connected {
-            let n = (self.led_count as usize).min(MAX_LAMP_COUNT).max(1);
+            let n = (self.led_count as usize).clamp(1, MAX_LAMP_COUNT);
             let _ = self.send_range(0, (n - 1) as u16, [0, 0, 0]);
             self.set_autonomous(true);
             self.last_sent = Some([0, 0, 0]);

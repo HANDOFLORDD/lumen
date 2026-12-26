@@ -1,4 +1,4 @@
-//! Persistent application state, curated profiles and shared runtime state (Lumen v2).
+//! Persistent application state, curated profiles and shared runtime state (LumenRGB v2).
 
 use serde::{Deserialize, Serialize};
 use std::ffi::c_void;
@@ -11,7 +11,8 @@ use crate::effects::Frame;
 use windows::core::w;
 use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
 use windows::Win32::System::Registry::{
-    RegDeleteValueW, RegGetValueW, RegSetValueExW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ,
+    RegCloseKey, RegDeleteValueW, RegGetValueW, RegOpenKeyExW, RegSetValueExW, HKEY,
+    HKEY_CURRENT_USER, KEY_SET_VALUE, REG_SZ, RRF_RT_REG_SZ,
 };
 
 pub const DEFAULT_PROFILE_ID: &str = "jade-obsidian";
@@ -361,8 +362,10 @@ pub struct ZonesState {
 }
 
 /// Backwards-compatible alias used by the hardware layer.
+#[allow(dead_code)]
 pub type Zones = ZonesState;
 
+#[allow(clippy::too_many_arguments)]
 fn default_zone(
     label: &str,
     detail: &str,
@@ -536,6 +539,7 @@ impl ZonesState {
         }
     }
 
+    #[allow(dead_code)]
     pub fn set_led_count(&mut self, key: &str, count: u32) -> bool {
         if let Some(zone) = self.get_mut(key) {
             zone.set_led_count(key, count);
@@ -545,6 +549,7 @@ impl ZonesState {
         }
     }
 
+    #[allow(dead_code)]
     pub fn set_brightness(&mut self, key: &str, brightness: u32) -> bool {
         if let Some(zone) = self.get_mut(key) {
             zone.set_brightness(brightness);
@@ -554,6 +559,7 @@ impl ZonesState {
         }
     }
 
+    #[allow(dead_code)]
     pub fn set_enabled(&mut self, key: &str, enabled: bool) -> bool {
         if let Some(zone) = self.get_mut(key) {
             zone.enabled = enabled;
@@ -563,6 +569,7 @@ impl ZonesState {
         }
     }
 
+    #[allow(dead_code)]
     pub fn set_position(
         &mut self,
         key: &str,
@@ -1220,16 +1227,34 @@ impl PersistedConfig {
 pub fn config_dir() -> PathBuf {
     if let Ok(appdata) = std::env::var("APPDATA") {
         if !appdata.is_empty() {
-            return Path::new(&appdata).join("Lumen");
+            return Path::new(&appdata).join("LumenRGB");
         }
     }
     if let Ok(profile) = std::env::var("USERPROFILE") {
         return Path::new(&profile)
             .join("AppData")
             .join("Roaming")
-            .join("Lumen");
+            .join("LumenRGB");
     }
-    PathBuf::from("Lumen")
+    PathBuf::from("LumenRGB")
+}
+
+/// Legacy v1.x `%APPDATA%\Lumen` directory, checked transparently for seamless upgrades.
+pub fn legacy_config_dir() -> Option<PathBuf> {
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        if !appdata.is_empty() {
+            return Some(Path::new(&appdata).join("Lumen"));
+        }
+    }
+    if let Ok(profile) = std::env::var("USERPROFILE") {
+        return Some(
+            Path::new(&profile)
+                .join("AppData")
+                .join("Roaming")
+                .join("Lumen"),
+        );
+    }
+    None
 }
 
 pub fn config_path() -> PathBuf {
@@ -1278,7 +1303,15 @@ fn write_persisted_atomic(cfg: &PersistedConfig) -> bool {
 impl AppState {
     pub fn load() -> Self {
         let mut state = AppState::default();
-        let path = config_path();
+        let mut path = config_path();
+        if !path.exists() {
+            if let Some(legacy_dir) = legacy_config_dir() {
+                let legacy_cfg = legacy_dir.join("config.json");
+                if legacy_cfg.exists() {
+                    path = legacy_cfg;
+                }
+            }
+        }
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
@@ -1367,20 +1400,24 @@ impl AppState {
         state
     }
 
+    #[allow(dead_code)]
     pub fn to_persisted(&self) -> impl Serialize {
         PersistedConfig::from_state(self)
     }
 
+    #[allow(dead_code)]
     pub fn save(&self) -> bool {
         write_persisted_atomic(&PersistedConfig::from_state(self))
     }
 }
 
 // ---------------------------------------------------------------------------
-// Windows startup (HKCU\Software\Microsoft\Windows\CurrentVersion\Run -> "Lumen")
+// Windows startup (HKCU\Software\Microsoft\Windows\CurrentVersion\Run -> "LumenRGB")
 // ---------------------------------------------------------------------------
 
 const RUN_KEY: windows::core::PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
+const RUN_VALUE_NAME: windows::core::PCWSTR = w!("LumenRGB");
+const LEGACY_RUN_VALUE_NAME: windows::core::PCWSTR = w!("Lumen");
 
 fn run_command_exe(command: &str) -> &str {
     let command = command.trim();
@@ -1391,14 +1428,14 @@ fn run_command_exe(command: &str) -> &str {
     }
 }
 
-/// Verify the Run entry actually exists AND points to an existing `lumen.exe`.
+/// Verify the Run entry actually exists AND points to an existing `lumenrgb.exe`.
 pub fn is_startup_enabled() -> bool {
     unsafe {
         let mut size: u32 = 0;
         if RegGetValueW(
             HKEY_CURRENT_USER,
             RUN_KEY,
-            w!("Lumen"),
+            RUN_VALUE_NAME,
             RRF_RT_REG_SZ,
             None,
             None,
@@ -1408,12 +1445,12 @@ pub fn is_startup_enabled() -> bool {
         {
             return false;
         }
-        let mut buf: Vec<u16> = vec![0; ((size as usize + 1) / 2).max(1)];
+        let mut buf: Vec<u16> = vec![0; (size as usize).div_ceil(2).max(1)];
         let mut read_size = size;
         if RegGetValueW(
             HKEY_CURRENT_USER,
             RUN_KEY,
-            w!("Lumen"),
+            RUN_VALUE_NAME,
             RRF_RT_REG_SZ,
             None,
             Some(buf.as_mut_ptr() as *mut c_void),
@@ -1432,7 +1469,9 @@ pub fn is_startup_enabled() -> bool {
         let is_lumen_exe = path
             .file_name()
             .and_then(|name| name.to_str())
-            .map(|name| name.eq_ignore_ascii_case("lumen.exe"))
+            .map(|name| {
+                name.eq_ignore_ascii_case("lumenrgb.exe") || name.eq_ignore_ascii_case("lumen.exe")
+            })
             .unwrap_or(false);
         if !is_lumen_exe {
             return false;
@@ -1453,19 +1492,35 @@ pub fn startup_enabled() -> bool {
 
 pub fn set_startup_enabled(enabled: bool) -> bool {
     unsafe {
-        if enabled {
-            let Ok(exe) = std::env::current_exe() else {
-                return false;
-            };
-            let cmd = format!("\"{}\" --tray", exe.display());
-            let mut wide: Vec<u16> = cmd.encode_utf16().collect();
-            wide.push(0);
-            let bytes = std::slice::from_raw_parts(wide.as_ptr() as *const u8, wide.len() * 2);
-            RegSetValueExW(HKEY_CURRENT_USER, RUN_KEY, None, REG_SZ, Some(bytes)) == ERROR_SUCCESS
-        } else {
-            let r = RegDeleteValueW(HKEY_CURRENT_USER, w!("Lumen"));
-            r == ERROR_SUCCESS || r == ERROR_FILE_NOT_FOUND
+        let mut hkey = HKEY::default();
+        if RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            RUN_KEY,
+            Some(0),
+            KEY_SET_VALUE,
+            &mut hkey,
+        ) != ERROR_SUCCESS
+        {
+            return false;
         }
+        let ok = if enabled {
+            if let Ok(exe) = std::env::current_exe() {
+                let cmd = format!("\"{}\" --tray", exe.display());
+                let mut wide: Vec<u16> = cmd.encode_utf16().collect();
+                wide.push(0);
+                let bytes = std::slice::from_raw_parts(wide.as_ptr() as *const u8, wide.len() * 2);
+                let _ = RegDeleteValueW(hkey, LEGACY_RUN_VALUE_NAME);
+                RegSetValueExW(hkey, RUN_VALUE_NAME, Some(0), REG_SZ, Some(bytes)) == ERROR_SUCCESS
+            } else {
+                false
+            }
+        } else {
+            let r1 = RegDeleteValueW(hkey, RUN_VALUE_NAME);
+            let _ = RegDeleteValueW(hkey, LEGACY_RUN_VALUE_NAME);
+            r1 == ERROR_SUCCESS || r1 == ERROR_FILE_NOT_FOUND
+        };
+        let _ = RegCloseKey(hkey);
+        ok
     }
 }
 
@@ -1625,6 +1680,7 @@ impl Shared {
         guard.as_ref().map(|(zone, _)| zone.clone())
     }
 
+    #[allow(dead_code)]
     pub fn clear_identify(&self) {
         let mut guard = self
             .identify_zone

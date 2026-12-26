@@ -1,4 +1,4 @@
-//! Lumen v2 2D spatial Oklab shader engine and dual preview/hardware renderer.
+//! LumenRGB v2 2D spatial Oklab shader engine and dual preview/hardware renderer.
 
 use serde::Serialize;
 use std::f32::consts::{PI, TAU};
@@ -32,6 +32,7 @@ pub struct FrameColors {
 }
 
 impl FrameColors {
+    #[allow(dead_code)]
     pub fn iter(&self) -> [(&'static str, &Vec<[u8; 3]>); 7] {
         [
             ("mobo", &self.mobo),
@@ -121,7 +122,7 @@ impl SceneConfig {
     }
 
     pub fn pc_mode(&self) -> &str {
-        if self.lights_out {
+        if self.lights_out || self.pc.brightness == 0 {
             "lights_out"
         } else {
             self.pc.effect.as_str()
@@ -132,7 +133,9 @@ impl SceneConfig {
         if self.lights_out {
             "lights_out"
         } else if self.sync_keyboard_with_pc {
-            self.pc.effect.as_str()
+            self.pc_mode()
+        } else if self.keyboard.brightness == 0 {
+            "lights_out"
         } else {
             self.keyboard.effect.as_str()
         }
@@ -264,6 +267,7 @@ pub fn linear_to_srgb(c: f32) -> f32 {
 }
 
 /// sRGB 0..1 -> Oklab `[L, a, b]`.
+#[allow(clippy::excessive_precision)]
 pub fn rgb_to_oklab(r: f32, g: f32, b: f32) -> [f32; 3] {
     let lr = srgb_to_linear(r);
     let lg = srgb_to_linear(g);
@@ -279,6 +283,7 @@ pub fn rgb_to_oklab(r: f32, g: f32, b: f32) -> [f32; 3] {
 }
 
 /// Oklab `[L, a, b]` -> linear sRGB (unclamped).
+#[allow(clippy::excessive_precision)]
 pub fn oklab_to_linear_rgb(lab: [f32; 3]) -> [f32; 3] {
     let l_ = lab[0] + 0.3963377774 * lab[1] + 0.2158037573 * lab[2];
     let m_ = lab[0] - 0.1055613458 * lab[1] - 0.0638541728 * lab[2];
@@ -322,7 +327,7 @@ struct Palette {
 
 impl Palette {
     fn from_colors(colors: &[String]) -> Self {
-        let mut stops = Vec::with_capacity(colors.len().min(5).max(1));
+        let mut stops = Vec::with_capacity(colors.len().clamp(1, 5));
         for raw in colors.iter().take(5) {
             if let Some([r, g, b]) = parse_hex_ascii(raw) {
                 stops.push(rgb_to_oklab(
@@ -417,7 +422,7 @@ fn lerp3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
 }
 
 fn hash2(x: f32, y: f32) -> f32 {
-    let n = (x * 127.1 + y * 311.7).sin() * 43758.5453123;
+    let n = (x * 127.1 + y * 311.7).sin() * 43_758.547;
     n - n.floor()
 }
 
@@ -556,6 +561,7 @@ fn sample_ambient_linear(
 // Shader evaluation (all 18 v2 2D spatial shaders)
 // ---------------------------------------------------------------------------
 
+#[allow(clippy::too_many_arguments)]
 fn eval_shader_linear(
     cfg: &EffectConfig,
     mode: &str,
@@ -737,7 +743,7 @@ fn eval_shader_linear(
             let offset = hash2(lane, 11.3);
             let head = (time * (0.55 + offset * 0.4) + offset).rem_euclid(1.35) - 0.15;
             let d = head - ux;
-            let tail = if d >= 0.0 && d < 0.52 {
+            let tail = if (0.0..0.52).contains(&d) {
                 (-d * (6.5 + contrast * 6.0)).exp()
             } else {
                 0.0
@@ -772,7 +778,7 @@ fn eval_shader_linear(
             sample_t = clamp01(norm + 0.08 * (ux * 4.0 + time * 1.1).sin());
             luma_boost = 0.72 + 0.28 * (0.5 + 0.5 * (time * 1.4 - uy * 2.0).sin());
         }
-        "static" | _ => {
+        _ => {
             sample_t = if pal.len() > 1 {
                 clamp01(ux * 0.85 + uy * 0.15)
             } else {

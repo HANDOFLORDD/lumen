@@ -1,4 +1,4 @@
-/* LUMEN 02 — Architectural OLED Studio Controller
+/* LUMENRGB 2.0 — Architectural OLED Studio Controller
    - Exact Oklab + 2D Spatial Shader preview engine matching Rust backend
    - Zero innerHTML XSS injection, zero destructive DOM rebuilds while dragging
    - Visibility-aware, IntersectionObserver-throttled live gallery animations */

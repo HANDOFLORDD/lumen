@@ -1,12 +1,12 @@
-# Adding New RGB Devices to Lumen
+# Adding New RGB Devices to LumenRGB
 
-You don't need to know Rust to add a new USB HID keyboard, mouse, strip, or controller to Lumen.
+You don't need to know Rust to add a new USB HID keyboard, mouse, strip, or controller to LumenRGB.
 
 ## Option 1: Zero-Code JSON Device Plugin (5 Minutes)
 
-1. Open Lumen → **Hardware** → click **Export Report** to get your device's exact `VID:PID`, `Interface`, `Usage Page`, and `Usage`.
-2. Create a `.json` file inside `%APPDATA%\Lumen\plugins\` (example below).
-3. Click **Rescan Bus** in Lumen — your device appears and syncs immediately!
+1. Open LumenRGB → **Hardware** → click **Export Report** to get your device's exact `VID:PID`, `Interface`, `Usage Page`, and `Usage`.
+2. Create a `.json` file inside `%APPDATA%\LumenRGB\plugins\` (example below).
+3. Click **Rescan Bus** in LumenRGB — your device appears and syncs immediately!
 4. Open a Pull Request adding your tested `.json` file under `plugins/examples/` so everyone gets it.
 
 ### JSON Plugin Schema
@@ -44,8 +44,8 @@ You don't need to know Rust to add a new USB HID keyboard, mouse, strip, or cont
 | `"{XOR:a..b}"` | Bitwise XOR of bytes `[a..b)` |
 
 - `transport`: `"output"` (standard HID `write`) or `"feature"` (HID `send_feature_report`).
-- `kind`: `"keyboard"`, `"mouse"`, `"controller"`, `"motherboard"`, `"strip"`, or `"peripheral"`. Setting `"keyboard"` automatically links the device to Lumen's **PC/Keyboard Split** toggle!
+- `kind`: `"keyboard"`, `"mouse"`, `"controller"`, `"motherboard"`, `"strip"`, or `"peripheral"`. Setting `"keyboard"` automatically links the device to LumenRGB's **PC/Keyboard Split** toggle!
 
 ## Option 2: Native Multi-Zone Rust Driver
 
-For addressable per-LED devices (multi-zone fans, keyboards, RAM, motherboards), add a clean-room driver inside `src/hw/universal_hid.rs` (or a dedicated module under `src/hw/`) and register it in `src/hw/mod.rs`.
+For addressable per-LED devices (multi-zone fans, keyboards, RAM, motherboards), add a verified entry in `src/hw/catalog.rs` and a clean-room driver inside `src/hw/universal_hid.rs` (or a dedicated module under `src/hw/`) and register it in `src/hw/mod.rs`.
